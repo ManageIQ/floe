@@ -113,6 +113,20 @@ RSpec.describe Floe::Workflow::IntrinsicFunction do
         expect { described_class.value("States.Format('{}')") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 0, expected 1)")
         expect { described_class.value("States.Format('{} {}', 1)") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 1, expected 2)")
       end
+
+      it "fails with unpaired braces in the template" do
+        expect { described_class.value("States.Format('{')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '}' not found for '{')")
+        expect { described_class.value("States.Format('}')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '{' not found for '}')")
+        expect { described_class.value("States.Format('}{')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '{' not found for '}')")
+      end
+
+      it "fails with too many arguments" do
+        expect { described_class.value("States.Format('{}', 1, 2)") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 2, expected 1)")
+      end
+
+      it "does not count escaped braces as placeholders" do
+        expect { described_class.value("States.Format('\\{\\}', 'x')") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 1, expected 0)")
+      end
     end
 
     describe "States.StringToJson" do
