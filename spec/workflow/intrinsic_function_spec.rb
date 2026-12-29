@@ -57,8 +57,6 @@ RSpec.describe Floe::Workflow::IntrinsicFunction do
       end
 
       it "with args with escaped characters" do
-        pending "better handling of escaped characters in the template"
-
         result = described_class.value("States.Format('This value is {}', '\\'')")
         expect(result).to eq("This value is \\'")
       end
@@ -78,9 +76,23 @@ RSpec.describe Floe::Workflow::IntrinsicFunction do
         expect(result).to eq("This value is {Foo}")
       end
 
-      it "fails with invalid templates" do
-        pending "better handling of escaped characters in the template"
+      it "does not interpret placeholders or replacement escapes in arguments" do
+        input = {"value" => "{} \\& \\{literal\\}"}
+        result = described_class.value("States.Format('{} / {}', $.value, 'last')", {}, input)
+        expect(result).to eq("{} \\& \\{literal\\} / last")
+      end
 
+      it "recognizes a placeholder after an escaped backslash" do
+        result = described_class.value("States.Format('\\\\{}', 'Foo')")
+        expect(result).to eq("\\Foo")
+      end
+
+      it "does not modify a template taken from the input" do
+        template = "literal \\{\\}".freeze
+        expect(described_class.value("States.Format($.template)", {}, {"template" => template})).to eq("literal {}")
+      end
+
+      it "fails with invalid templates" do
         expect { described_class.value("States.Format('\\{}')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '{' not found for '}')")
         expect { described_class.value("States.Format('{\\}')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '}' not found for '{')")
       end
@@ -100,6 +112,20 @@ RSpec.describe Floe::Workflow::IntrinsicFunction do
       it "fails with non-matching arguments to occurrences of {}" do
         expect { described_class.value("States.Format('{}')") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 0, expected 1)")
         expect { described_class.value("States.Format('{} {}', 1)") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 1, expected 2)")
+      end
+
+      it "fails with unpaired braces in the template" do
+        expect { described_class.value("States.Format('{')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '}' not found for '{')")
+        expect { described_class.value("States.Format('}')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '{' not found for '}')")
+        expect { described_class.value("States.Format('}{')") }.to raise_error(ArgumentError, "Invalid template in States.Format (matching '{' not found for '}')")
+      end
+
+      it "fails with too many arguments" do
+        expect { described_class.value("States.Format('{}', 1, 2)") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 2, expected 1)")
+      end
+
+      it "does not count escaped braces as placeholders" do
+        expect { described_class.value("States.Format('\\{\\}', 'x')") }.to raise_error(ArgumentError, "number of arguments to States.Format do not match the occurrences of {} (given 1, expected 0)")
       end
     end
 
